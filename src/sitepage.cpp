@@ -34,11 +34,11 @@ CSitePage::CSitePage(CSite& site)
 	GtkWidget *label40;
 	GtkWidget *hbox3;
 	GtkWidget *label3;
-	GtkObject *m_Reconnect_adj;
+	GtkAdjustment *m_Reconnect_adj;
 	GtkWidget *label4;
 	GtkWidget *hbox6;
 	GtkWidget *label10;
-	GtkObject *m_Idle_adj;
+	GtkAdjustment *m_Idle_adj;
 	GtkWidget *label11;
 	GtkWidget *hbox7;
 	GtkWidget *label12;
@@ -46,15 +46,15 @@ CSitePage::CSitePage(CSite& site)
 	GtkWidget *label17;
 	GtkWidget *hbox14;
 	GtkWidget *label22;
-	GtkObject *m_Line_adj;
+	GtkAdjustment *m_Line_adj;
 	GtkWidget *label23;
-	GtkObject *m_Col_adj;
+	GtkAdjustment *m_Col_adj;
 	GtkWidget *hbox10;
 	GtkWidget *label20;
 	GtkWidget *label21;
 	GtkWidget *hbox15;
 	GtkWidget *label24;
-	GtkObject *m_PasteWrap_adj;
+	GtkAdjustment *m_PasteWrap_adj;
 	GtkWidget *label25;
 	GtkWidget *hbox25;
 	GtkWidget *label39;
@@ -97,7 +97,7 @@ CSitePage::CSitePage(CSite& site)
 	gtk_box_pack_start (GTK_BOX (hbox3), label3, FALSE, FALSE, 0);
 
 	m_Reconnect_adj = gtk_adjustment_new (0, 0, 65535, 1, 0, 0);
-	m_Reconnect = gtk_spin_button_new (GTK_ADJUSTMENT (m_Reconnect_adj), 1, 0);
+	m_Reconnect = gtk_spin_button_new (m_Reconnect_adj, 1, 0);
 	gtk_widget_show (m_Reconnect);
 	gtk_box_pack_start (GTK_BOX (hbox3), m_Reconnect, FALSE, TRUE, 0);
 
@@ -115,7 +115,7 @@ CSitePage::CSitePage(CSite& site)
 	gtk_box_pack_start (GTK_BOX (hbox6), label10, FALSE, FALSE, 0);
 
 	m_Idle_adj = gtk_adjustment_new (0, 0, 65535, 1, 0, 0);
-	m_Idle = gtk_spin_button_new (GTK_ADJUSTMENT (m_Idle_adj), 1, 0);
+	m_Idle = gtk_spin_button_new (m_Idle_adj, 1, 0);
 	gtk_widget_show (m_Idle);
 	gtk_box_pack_start (GTK_BOX (hbox6), m_Idle, FALSE, TRUE, 0);
 
@@ -154,7 +154,7 @@ CSitePage::CSitePage(CSite& site)
 	gtk_box_pack_start (GTK_BOX (hbox14), label22, FALSE, FALSE, 0);
 
 	m_Line_adj = gtk_adjustment_new (24, 24, 96, 1, 0, 0);
-	m_Line = gtk_spin_button_new (GTK_ADJUSTMENT (m_Line_adj), 1, 0);
+	m_Line = gtk_spin_button_new (m_Line_adj, 1, 0);
 	gtk_widget_show (m_Line);
 	gtk_box_pack_start (GTK_BOX (hbox14), m_Line, FALSE, TRUE, 0);
 
@@ -163,7 +163,7 @@ CSitePage::CSitePage(CSite& site)
 	gtk_box_pack_start (GTK_BOX (hbox14), label23, FALSE, FALSE, 0);
 
 	m_Col_adj = gtk_adjustment_new (80, 40, 240, 1, 0, 0);
-	m_Col = gtk_spin_button_new (GTK_ADJUSTMENT (m_Col_adj), 1, 0);
+	m_Col = gtk_spin_button_new (m_Col_adj, 1, 0);
 	gtk_widget_show (m_Col);
 	gtk_box_pack_start (GTK_BOX (hbox14), m_Col, FALSE, TRUE, 0);
 
@@ -200,7 +200,7 @@ CSitePage::CSitePage(CSite& site)
 	gtk_box_pack_start (GTK_BOX (hbox15), label24, FALSE, FALSE, 0);
 
 	m_PasteWrap_adj = gtk_adjustment_new (78, 0, 100, 1, 0, 0);
-	m_PasteWrap = gtk_spin_button_new (GTK_ADJUSTMENT (m_PasteWrap_adj), 1, 0);
+	m_PasteWrap = gtk_spin_button_new (m_PasteWrap_adj, 1, 0);
 	gtk_widget_show (m_PasteWrap);
 	gtk_box_pack_start (GTK_BOX (hbox15), m_PasteWrap, FALSE, TRUE, 0);
 
@@ -319,7 +319,7 @@ bool CSitePage::OnOK()
 {
 	m_Site.m_Name = gtk_entry_get_text(GTK_ENTRY(m_Name));
 	m_Site.m_URL = gtk_entry_get_text(GTK_ENTRY(m_Address));
-	if( GTK_WIDGET_VISIBLE(m_Name) && (m_Site.m_Name.empty() || m_Site.m_URL.empty()) )
+	if( gtk_widget_get_visible(m_Name) && (m_Site.m_Name.empty() || m_Site.m_URL.empty()) )
 		return false;	// Empty name and URL are not allowed.
 	m_Site.m_AntiIdle = atoi( gtk_entry_get_text(GTK_ENTRY(m_Idle)) );
 	m_Site.m_AntiIdleStr = gtk_entry_get_text(GTK_ENTRY(m_IdleStr));

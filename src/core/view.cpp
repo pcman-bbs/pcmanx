@@ -22,10 +22,15 @@
 
 #include "view.h"
 
-static gboolean on_expose( GtkWidget* widget UNUSED, GdkEventExpose *evt, CView* _this )
+/* GTK3 replaced the "expose_event" signal with "draw". The callback no
+   longer receives a GdkEventExpose; instead GTK hands us a cairo_t that is
+   already clipped to the damaged area, and we must return gboolean.
+   GdkEventExpose::area (used by CTermView::OnPaint to limit redrawing to
+   the invalid region) is recovered from the cairo clip extents. */
+static gboolean on_draw( GtkWidget* widget, cairo_t *cr, CView* _this )
 {
-	_this->OnPaint(evt);
-	return false;
+	_this->OnPaint(cr);
+	return FALSE;
 }
 
 
@@ -57,13 +62,13 @@ CView::CView(): CWidget()
 
 	m_ContextMenu = NULL;
 
-	g_signal_connect(G_OBJECT(m_Widget), "expose_event", G_CALLBACK(on_expose), this);
+	g_signal_connect(G_OBJECT(m_Widget), "draw", G_CALLBACK(on_draw), this);
 	g_signal_connect( G_OBJECT(m_Widget), "configure_event", G_CALLBACK (on_configure), this );
 
 	g_signal_connect(G_OBJECT(m_Widget), "focus_in_event", G_CALLBACK(on_focus_in), this);
 	g_signal_connect(G_OBJECT(m_Widget), "focus_out_event", G_CALLBACK(on_focus_out), this);
 
-	GTK_WIDGET_SET_FLAGS(m_Widget, GTK_CAN_FOCUS);
+	gtk_widget_set_can_focus(m_Widget, TRUE);
 
 	Show();
 }

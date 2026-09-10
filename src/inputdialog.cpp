@@ -30,11 +30,11 @@ static gboolean on_key_press(GtkWidget* wnd, GdkEventKey *evt, CInputDialog* _th
 {
 	switch(evt->keyval)
 	{
-	case GDK_Return:
+	case GDK_KEY_Return:
 		gtk_dialog_response( (GtkDialog*)_this->m_Widget, GTK_RESPONSE_ACCEPT );
 		g_signal_handler_disconnect(G_OBJECT(wnd), _this->m_KeyPressHandlerId);
 		break;
-	case GDK_Escape:
+	case GDK_KEY_Escape:
 		gtk_dialog_response( (GtkDialog*)_this->m_Widget, GTK_RESPONSE_REJECT );
 		g_signal_handler_disconnect(G_OBJECT(wnd), _this->m_KeyPressHandlerId);
 		break;
@@ -61,8 +61,8 @@ CInputDialog::CInputDialog(CWidget* parent, const char* title, const char* promp
 
 	GtkDialog* dlg = GTK_DIALOG(m_Widget);
 
-	gtk_box_pack_start( GTK_BOX (dlg->vbox), label, FALSE, FALSE, 4);
-	gtk_box_pack_start( GTK_BOX (dlg->vbox), (GtkWidget*)m_Entry, FALSE, FALSE, 4);
+	gtk_box_pack_start( GTK_BOX (gtk_dialog_get_content_area(dlg)), label, FALSE, FALSE, 4);
+	gtk_box_pack_start( GTK_BOX (gtk_dialog_get_content_area(dlg)), (GtkWidget*)m_Entry, FALSE, FALSE, 4);
 
 	gtk_widget_show_all(m_Widget);
 

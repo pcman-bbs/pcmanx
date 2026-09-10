@@ -171,18 +171,19 @@ dnl *********************************************************************
 dnl ** GTK **************************************************************
 dnl *********************************************************************
 
-AM_PATH_GTK_2_0([2.22.0], [
+PKG_CHECK_MODULES([GTK], [gtk+-3.0 >= 3.10], [
                  GUI_CFLAGS="$GUI_CFLAGS $GTK_CFLAGS"
                  GUI_LIBS="$GUI_LIBS $GTK_LIBS"
-                 ], [AC_MSG_ERROR([Cannot find GTK+/X11 2.22 (or above version)!])])
+                 ], [AC_MSG_ERROR([Cannot find GTK+ 3.10 (or above version)!])])
 
 dnl *********************************************************************
 dnl ** Freetype2 ********************************************************
 dnl *********************************************************************
 
-AC_CHECK_FT2()
-GUI_CFLAGS="$GUI_CFLAGS $FT2_CFLAGS"
-GUI_LIBS="$GUI_LIBS $FT2_LIBS"
+PKG_CHECK_MODULES([FT2], [freetype2], [
+                   GUI_CFLAGS="$GUI_CFLAGS $FT2_CFLAGS"
+                   GUI_LIBS="$GUI_LIBS $FT2_LIBS"
+                   ], [AC_MSG_ERROR([pcmanx depends on Freetype2!])])
 
 dnl *********************************************************************
 dnl ** fontconfig ********************************************************
