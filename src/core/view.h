@@ -35,7 +35,9 @@ class X_EXPORT CView : public CWidget
 public:
     CView();
 
-    virtual void OnPaint(GdkEventExpose *evt) = 0;
+    /* GTK3: "expose_event" was replaced by the "draw" signal, which passes
+       a cairo_t* (already clipped) instead of a GdkEventExpose*. */
+    virtual void OnPaint(cairo_t *cr) = 0;
     virtual void OnSize(GdkEventConfigure* evt);
     virtual void OnSetFocus(GdkEventFocus *evt);
     virtual void OnKillFocus(GdkEventFocus *evt);

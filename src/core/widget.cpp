@@ -64,11 +64,15 @@ bool CWidget::PostCreate()
 
 void widget_enable_rgba(GtkWidget* wid)
 {
+  /* GTK3: GdkColormap, gdk_screen_get_rgba_colormap() and
+     gtk_widget_set_colormap() were all removed. Transparency is now
+     selected by installing an RGBA visual on the widget instead. */
   GdkScreen* screen = gtk_widget_get_screen(wid);
-  GdkColormap* cmap = gdk_screen_get_rgba_colormap(screen);
-  if (cmap) {
-    gtk_widget_set_colormap(wid, cmap);
-  }
+  if (!screen)
+    return;
+  GdkVisual* visual = gdk_screen_get_rgba_visual(screen);
+  if (visual)
+    gtk_widget_set_visual(wid, visual);
 }
 
 void CWidget::OnCreate()
@@ -80,14 +84,15 @@ void CWidget::Refresh()
 {
 	/* Do not call gdk_window_invalidate_rect on
 	 * a non-realized GtkWidget. */
-	if (! GTK_WIDGET_REALIZED(m_Widget))
+	if (! gtk_widget_get_realized(m_Widget))
 			return;
 
 	GdkRectangle t_Rect;
 	t_Rect.x = t_Rect.y = 0;
-	t_Rect.width = m_Widget->allocation.width;
-	t_Rect.height = m_Widget->allocation.height;
-	gdk_window_invalidate_rect(m_Widget->window, &t_Rect, true);
+	GtkAllocation __alloc; gtk_widget_get_allocation(m_Widget, &__alloc);
+	t_Rect.width = __alloc.width;
+	t_Rect.height = __alloc.height;
+	gdk_window_invalidate_rect(gtk_widget_get_window(m_Widget), &t_Rect, true);
 }
 
 void CWidget::Destroy()

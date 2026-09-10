@@ -15,7 +15,13 @@ AM_CPPFLAGS = \
 	-DLOCALEDIR=\"$(localedir)\" \
 	-DDATADIR=\"$(datadir)\"
 
-pcmanx_LDADD = $(GUI_LIBS) $(LIBPCMANX_CORE) $(SCRIPT_LIBS) $(LIBUTIL) $(LIBLTDL)
+# Link order matters. GNU ld resolves symbols in a single left-to-right
+# pass over the link line, so a static archive must appear BEFORE the
+# libraries that satisfy the symbols it needs. $(LIBPCMANX_CORE) is such
+# an archive: putting $(GUI_LIBS) first means the GUI libraries have
+# already been scanned by the time the archive is pulled in, and any
+# GUI/library symbol first referenced from inside it stays unresolved.
+pcmanx_LDADD = $(LIBPCMANX_CORE) $(SCRIPT_LIBS) $(LIBUTIL) $(LIBLTDL) $(GUI_LIBS)
 pcmanx_DEPENDENCIES = $(LTDLDEPS)
 
 OPTIONAL_DOCKLET = \

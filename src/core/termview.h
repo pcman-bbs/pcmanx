@@ -83,7 +83,8 @@ public:
     static int Opacity;
 
 protected:
-    void OnPaint(GdkEventExpose* evt);
+    /* GTK3: "draw" signal passes a cairo_t* (already clipped). */
+    void OnPaint(cairo_t *cr);
     void OnSetFocus(GdkEventFocus* evt);
     void OnCreate();
     void OnSize(GdkEventConfigure* evt);
@@ -103,7 +104,13 @@ private:
     void SetSource(cairo_t* cr, GdkColor* color, bool transparent = true);
     void Rectangle(cairo_t* cr, bool fill, int top, int left, int width, int height);
     void Line(cairo_t* cr, int x0, int y0, int x1, int y1);
-    void Trapezoids(cairo_t *cr, GdkTrapezoid *trapezoids, GdkColor *color);
+    /* GdkTrapezoid was a GDK2-internal type removed in GTK3.
+       Replaced with an equivalent local struct carrying the same fields. */
+    struct CTrapezoid {
+        double x11, x21, x22, x12;
+        double y1, y2;
+    };
+    void Trapezoids(cairo_t *cr, CTrapezoid *trapezoids, GdkColor *color);
     
 protected:
 	CTermData* m_pTermData;
@@ -127,7 +134,6 @@ protected:
 	int m_CharPaddingY;
     GdkColor* m_pColorTable;
 	GdkColor* m_pHyperLinkColor;
-    GdkGC* m_GC;
     bool m_AutoFontSize;
 
     bool m_CancelSel;	// If selection is canceled in OnLButtonDown, this flag is set to true.

@@ -25,9 +25,12 @@
 #include "appconfig.h"
 
 #ifdef USE_MOUSE
-static void cb_mouse_switch( GtkWidget *item, gpointer data )
+/* GTK3: this is now wired to GtkComboBoxText's "changed" signal, so the
+   boolean payload is derived from the active index instead of a pointer.
+   Index 0 == "with middle button" (matches the append order above). */
+static void cb_mouse_switch( GtkComboBox *combo, gpointer data UNUSED )
 {
-	AppConfig.WithMiddleButton = *((bool *) data);
+	AppConfig.WithMiddleButton = (gtk_combo_box_get_active(combo) == 0);
 }
 
 static bool withMiddleButton = TRUE;
@@ -56,7 +59,7 @@ CGeneralPrefPage::CGeneralPrefPage()
 	GtkWidget *hbox19;
 	GtkWidget *label27;
 	GtkWidget *hbox20;
-	GtkObject *m_PopupTimeout_adj;
+	GtkAdjustment *m_PopupTimeout_adj;
 	GtkWidget *label29;
 	GtkWidget *hbox21;
 	GtkWidget *label30;
@@ -83,14 +86,14 @@ CGeneralPrefPage::CGeneralPrefPage()
 	gtk_widget_show (m_MouseSupport);
 	gtk_box_pack_start (GTK_BOX (hboxMouse), m_MouseSupport, FALSE, FALSE, 0);
 
-	GtkWidget *opt, *menu, *item;
-	opt = gtk_option_menu_new ();
-	menu = gtk_menu_new ();
-	item = make_menu_item (_("with middle button"), G_CALLBACK (cb_mouse_switch), TRUE);
-	gtk_menu_shell_append (GTK_MENU_SHELL (menu), item);
-	item = make_menu_item (_("without middle button"), G_CALLBACK (cb_mouse_switch), FALSE);
-	gtk_menu_shell_append (GTK_MENU_SHELL (menu), item);
-	gtk_option_menu_set_menu (GTK_OPTION_MENU (opt), menu);
+	/* GTK3: GtkOptionMenu was removed. Use GtkComboBoxText, which is the
+	   drop-in replacement. Item order is preserved so the existing
+	   cb_mouse_switch(GtkWidget*, gpointer) callback contract is kept. */
+	GtkWidget *opt = gtk_combo_box_text_new ();
+	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (opt), _("with middle button"));
+	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (opt), _("without middle button"));
+	gtk_combo_box_set_active (GTK_COMBO_BOX (opt), 0);
+	g_signal_connect (G_OBJECT (opt), "changed", G_CALLBACK (cb_mouse_switch), opt);
 	gtk_widget_show (opt);
 	gtk_box_pack_start (GTK_BOX (hboxMouse), opt, FALSE, FALSE, 0);
 #endif
@@ -114,7 +117,7 @@ CGeneralPrefPage::CGeneralPrefPage()
 	gtk_box_pack_start (GTK_BOX (hbox20), m_PopupNotifier, FALSE, FALSE, 0);
 
 	m_PopupTimeout_adj = gtk_adjustment_new (0, 0, 100, 1, 0, 0);
-	m_PopupTimeout = gtk_spin_button_new (GTK_ADJUSTMENT (m_PopupTimeout_adj), 1, 0);
+	m_PopupTimeout = gtk_spin_button_new (m_PopupTimeout_adj, 1, 0);
 	gtk_widget_show (m_PopupTimeout);
 	gtk_box_pack_start (GTK_BOX (hbox20), m_PopupTimeout, FALSE, TRUE, 0);
 
@@ -132,7 +135,7 @@ CGeneralPrefPage::CGeneralPrefPage()
   gtk_box_pack_start(GTK_BOX(hbox18), gtk_label_new(_("Opacity: ")), FALSE, TRUE, 0);
 
   m_Opacity_adj = gtk_adjustment_new(0, 0, 100, 1, 0, 0);
-  m_Opacity = gtk_hscale_new(GTK_ADJUSTMENT(m_Opacity_adj));
+  m_Opacity = gtk_hscale_new(m_Opacity_adj);
   gtk_box_pack_start(GTK_BOX(hbox18), m_Opacity, TRUE, TRUE, 0);
   gtk_widget_show_all(hbox18);
 
@@ -163,7 +166,7 @@ CGeneralPrefPage::CGeneralPrefPage()
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(m_QueryOnExit), AppConfig.QueryOnExit);
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(m_CancelSelAfterCopy), AppConfig.CancelSelAfterCopy);
 
-  gtk_adjustment_set_value(GTK_ADJUSTMENT(m_Opacity_adj), AppConfig.Opacity * 1.);
+  gtk_adjustment_set_value(m_Opacity_adj, AppConfig.Opacity * 1.);
 #ifdef USE_MOUSE
 	gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(m_MouseSupport), AppConfig.MouseSupport);
 #endif
@@ -188,7 +191,7 @@ void CGeneralPrefPage::OnOK()
 	AppConfig.QueryOnCloseCon = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(m_QueryOnCloseCon));
 	AppConfig.QueryOnExit = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(m_QueryOnExit));
 	AppConfig.CancelSelAfterCopy = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(m_CancelSelAfterCopy));
-  AppConfig.Opacity = (int) gtk_adjustment_get_value(GTK_ADJUSTMENT(m_Opacity_adj));
+  AppConfig.Opacity = (int) gtk_adjustment_get_value(m_Opacity_adj);
 #ifdef USE_MOUSE
 	AppConfig.MouseSupport = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(m_MouseSupport));
 #endif

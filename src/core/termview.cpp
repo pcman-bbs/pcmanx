@@ -120,7 +120,6 @@ CTermView::CTermView()
         : CView(), m_pColorTable(CTermCharAttr::GetDefaultColorTable())
 {
 	m_pTermData = NULL;
-	m_GC = NULL;
 	m_ShowBlink = false;
 	m_Opacity = 0.86;
 	for (int i = FONT_START; i != FONT_END; ++i)
@@ -145,7 +144,7 @@ CTermView::CTermView()
 		 | GDK_POINTER_MOTION_HINT_MASK
 		 | GDK_ALL_EVENTS_MASK);
 
-	GTK_WIDGET_SET_FLAGS(m_Widget, GTK_CAN_FOCUS);
+	gtk_widget_set_can_focus(m_Widget, TRUE);
 	widget_enable_rgba(m_Widget);
 	gtk_widget_set_app_paintable(m_Widget, false);
 	gtk_widget_set_double_buffered(m_Widget, false);
@@ -224,30 +223,27 @@ void CTermView::Line(cairo_t* cr, int x0, int y0, int x1, int y1)
     cairo_stroke(cr);
 }
 
-void CTermView::OnPaint(GdkEventExpose* evt)
+void CTermView::OnPaint(cairo_t *cr)
 {
 	// Hide the caret to prevent drawing problems.
 	m_Caret.Hide();
 
-	GdkDrawable* dc = m_Widget->window;
-	if(!GDK_IS_DRAWABLE(dc))
-	{
-		DEBUG("WARNNING! Draw on DELETED widget!");
-		return;
-	}
-
-	// Clear drawable
-	cairo_t* cr = gdk_cairo_create(dc);
-	cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.0);
-	cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-
-	int w = m_Widget->allocation.width, h = m_Widget->allocation.height;
+	/* GTK3: the "draw" signal hands us a cairo_t already clipped to the
+	   damaged region, so we must NOT create a new context (the old
+	   gdk_cairo_create / cairo_destroy pair is gone) and must not touch
+	   the operator. The equivalent of GdkEventExpose::area comes from the
+	   clip extents. */
+	GtkAllocation __alloc;
+	gtk_widget_get_allocation(m_Widget, &__alloc);
+	const int w = __alloc.width, h = __alloc.height;
 
 	if( m_pTermData )
 	{
 		// Only redraw the invalid area to greatly enhance performance.
-		int top = evt->area.y;		int bottom = top + evt->area.height;
-		int left = evt->area.x;		int right = left + evt->area.width;
+		double clip_x1, clip_y1, clip_x2, clip_y2;
+		cairo_clip_extents(cr, &clip_x1, &clip_y1, &clip_x2, &clip_y2);
+		int top = (int) clip_y1;		int bottom = (int) clip_y2;
+		int left = (int) clip_x1;		int right = (int) clip_x2;
 		this->PointToLineCol( &left, &top );
 		this->PointToLineCol( &right, &bottom );
 
@@ -277,7 +273,6 @@ void CTermView::OnPaint(GdkEventExpose* evt)
 		SetSource(cr, CTermCharAttr::GetDefaultColorTable(0));
 		Rectangle(cr, true, 0, 0, w, h);
 	}
-	cairo_destroy(cr);
 }
 
 void CTermView::OnSetFocus(GdkEventFocus* evt UNUSED)
@@ -300,13 +295,23 @@ void CTermView::OnTextInput(const gchar* string UNUSED)
 void CTermView::OnCreate()
 {
 	CWidget::OnCreate();
-	gtk_im_context_set_client_window(m_IMContext, m_Widget->window);
+	gtk_im_context_set_client_window(m_IMContext, gtk_widget_get_window(m_Widget));
 
-	m_XftDraw = XftDrawCreate(
-		GDK_WINDOW_XDISPLAY(m_Widget->window),
-		GDK_WINDOW_XWINDOW(m_Widget->window),
-		GDK_VISUAL_XVISUAL(gdk_drawable_get_visual(m_Widget->window)),
-		GDK_COLORMAP_XCOLORMAP (gdk_drawable_get_colormap(m_Widget->window)));
+	/* GTK3: GDK_WINDOW_XWINDOW / gdk_drawable_get_visual() /
+	   gdk_drawable_get_colormap() / GDK_COLORMAP_XCOLORMAP were all removed.
+	   Xft still needs raw X11 handles, so fetch them from the GdkWindow
+	   and the widget's visual instead. */
+	{
+		GdkWindow* window = gtk_widget_get_window(m_Widget);
+		GdkVisual* visual = gtk_widget_get_visual(m_Widget);
+		/* XftDrawCreate(colormap) accepts NULL: Xft falls back to the
+		   visual's default colormap. GDK_VISUAL_XCOLORMAP is gone in GTK3. */
+		m_XftDraw = XftDrawCreate(
+			GDK_WINDOW_XDISPLAY(window),
+			GDK_WINDOW_XID(window),
+			GDK_VISUAL_XVISUAL(visual),
+			NULL);
+	}
 	XftDrawSetSubwindowMode(m_XftDraw, IncludeInferiors);
 
 
@@ -315,14 +320,12 @@ void CTermView::OnCreate()
 		m_Font[i] = new CFont("WenQuanYi Micro Hei Mono", 16);
 	}
 
-	m_GC = gdk_gc_new(m_Widget->window);
-	gdk_gc_copy(m_GC, m_Widget->style->black_gc);
 
 	m_Caret.Create(this);
 	m_Caret.Show();
 }
 
-inline void CTermView::Trapezoids(cairo_t *cr, GdkTrapezoid *trapezoids, GdkColor *color)
+inline void CTermView::Trapezoids(cairo_t *cr, CTrapezoid *trapezoids, GdkColor *color)
 {
 	g_return_if_fail(cr != NULL || trapezoids != NULL);
 
@@ -379,7 +382,7 @@ bool CTermView::DrawSpaceFillingChar(cairo_t *cr, const char* ch, int x, int y, 
 			return false;
 		case 0x97:
 			{
-				GdkTrapezoid tz;
+				CTrapezoid tz;
 
 				tz.y1 = y;
 				tz.y2 = y + m_CharH;
@@ -415,8 +418,8 @@ bool CTermView::DrawSpaceFillingChar(cairo_t *cr, const char* ch, int x, int y, 
 
 int CTermView::DrawChar(int row, int col)
 {
-	GdkDrawable* dc = m_Widget->window;
-	if(!GDK_IS_DRAWABLE(dc) && m_XftDraw == NULL)
+	GdkWindow* dc = gtk_widget_get_window(m_Widget);
+	if(!GDK_IS_WINDOW(dc) && m_XftDraw == NULL)
 	{
 //		g_warning("Draw on DELETED widget!\n");
 		return 1;
@@ -490,7 +493,10 @@ int CTermView::DrawChar(int row, int col)
 		xftclr.color.blue = Fg->blue;
 		xftclr.color.alpha = 0xffff;
 
-		gdk_window_clear_area(m_Widget->window, left, top, bgw, m_CharH);
+		/* gdk_window_clear_area() was removed in GTK3; the cairo_paint()
+		   below already repaints this exact rectangle, so the explicit
+		   clear (which only existed to avoid flicker under GTK2's
+		   non-composited drawing) is no longer needed. */
 		cairo_rectangle(cr, left, top, bgw, m_CharH);
 		cairo_clip(cr);
 		SetSource(cr, Bg);
@@ -902,6 +908,8 @@ void CTermView::CopyToClipboard(bool primary, bool with_color, bool trim)
 
 void CTermView::GetCellSize( int &w, int &h )
 {
+	GtkAllocation __alloc;
+	gtk_widget_get_allocation(m_Widget, &__alloc);
 	if( !m_pTermData->m_ColsPerPage || !m_pTermData->m_RowsPerPage )
 	{
 		w = 0;
@@ -910,8 +918,8 @@ void CTermView::GetCellSize( int &w, int &h )
 		return;
 	}
 
-	w = ( m_Widget->allocation.width / m_pTermData->m_ColsPerPage ) - m_CharPaddingX;
-	h = ( m_Widget->allocation.height / m_pTermData->m_RowsPerPage ) - m_CharPaddingY;
+	w = ( __alloc.width / m_pTermData->m_ColsPerPage ) - m_CharPaddingX;
+	h = ( __alloc.height / m_pTermData->m_RowsPerPage ) - m_CharPaddingY;
 }
 
 void CTermView::SetFont( CFont* font, int font_type )
@@ -977,8 +985,12 @@ void CTermView::SetHorizontalCenterAlign( bool is_hcenter )
 	if( m_bHorizontalCenterAlign == is_hcenter || !m_pTermData )
 		return;
 
-	if( (m_bHorizontalCenterAlign = is_hcenter) && GTK_WIDGET_REALIZED(m_Widget) )
-		m_LeftMargin = (m_Widget->allocation.width - m_CharW * m_pTermData->m_ColsPerPage ) / 2 ;
+	if( (m_bHorizontalCenterAlign = is_hcenter) && gtk_widget_get_realized(m_Widget) )
+	{
+		GtkAllocation __alloc;
+		gtk_widget_get_allocation(m_Widget, &__alloc);
+		m_LeftMargin = (__alloc.width - m_CharW * m_pTermData->m_ColsPerPage ) / 2 ;
+	}
 	else
 		m_LeftMargin = 0;
 
@@ -992,8 +1004,12 @@ void CTermView::SetVerticalCenterAlign( bool is_vcenter )
 	if( m_bVerticalCenterAlign == is_vcenter || !m_pTermData )
 		return;
 
-	if( (m_bVerticalCenterAlign = is_vcenter) && GTK_WIDGET_REALIZED(m_Widget) )
-		m_TopMargin = (m_Widget->allocation.height - m_CharH * m_pTermData->m_RowsPerPage ) / 2 ;
+	if( (m_bVerticalCenterAlign = is_vcenter) && gtk_widget_get_realized(m_Widget) )
+	{
+		GtkAllocation __alloc;
+		gtk_widget_get_allocation(m_Widget, &__alloc);
+		m_TopMargin = (__alloc.height - m_CharH * m_pTermData->m_RowsPerPage ) / 2 ;
+	}
 	else
 		m_TopMargin = 0;
 
@@ -1059,25 +1075,28 @@ void CTermView::OnDestroy()
 		m_pTermData->m_pView = NULL;
 
 	if( m_HandCursor )
+	{
 		gdk_cursor_unref(m_HandCursor);
-	if( m_HandCursor->ref_count <= 0 )
 		m_HandCursor = NULL;
+	}
 
 	CView::OnDestroy();	// Remember to destruct parent
 }
 
 void CTermView::RecalcCharDimension()
 {
+	GtkAllocation __alloc;
+	gtk_widget_get_allocation(m_Widget, &__alloc);
 	m_CharW = m_Font[FONT_DEFAULT]->GetWidth() + m_CharPaddingX;
 	m_CharH = m_Font[FONT_DEFAULT]->GetHeight() + m_CharPaddingY;
 
 	if( m_bHorizontalCenterAlign )
-		m_LeftMargin = (m_Widget->allocation.width - m_CharW * m_pTermData->m_ColsPerPage ) / 2;
+		m_LeftMargin = (__alloc.width - m_CharW * m_pTermData->m_ColsPerPage ) / 2;
 	else
 		m_LeftMargin = 0;
 
 	if( m_bVerticalCenterAlign )
-		m_TopMargin = (m_Widget->allocation.height - m_CharH * m_pTermData->m_RowsPerPage ) / 2;
+		m_TopMargin = (__alloc.height - m_CharH * m_pTermData->m_RowsPerPage ) / 2;
 	else
 		m_TopMargin = 0;
 

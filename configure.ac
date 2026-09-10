@@ -171,18 +171,33 @@ dnl *********************************************************************
 dnl ** GTK **************************************************************
 dnl *********************************************************************
 
-AM_PATH_GTK_2_0([2.22.0], [
+PKG_CHECK_MODULES([GTK], [gtk+-3.0 >= 3.10], [
                  GUI_CFLAGS="$GUI_CFLAGS $GTK_CFLAGS"
                  GUI_LIBS="$GUI_LIBS $GTK_LIBS"
-                 ], [AC_MSG_ERROR([Cannot find GTK+/X11 2.22 (or above version)!])])
+                 ], [AC_MSG_ERROR([Cannot find GTK+ 3.10 (or above version)!])])
 
 dnl *********************************************************************
 dnl ** Freetype2 ********************************************************
 dnl *********************************************************************
 
-AC_CHECK_FT2()
-GUI_CFLAGS="$GUI_CFLAGS $FT2_CFLAGS"
-GUI_LIBS="$GUI_LIBS $FT2_LIBS"
+PKG_CHECK_MODULES([FT2], [freetype2], [
+                   GUI_CFLAGS="$GUI_CFLAGS $FT2_CFLAGS"
+                   GUI_LIBS="$GUI_LIBS $FT2_LIBS"
+                   ], [AC_MSG_ERROR([pcmanx depends on Freetype2!])])
+
+dnl *********************************************************************
+dnl ** fontconfig ********************************************************
+dnl Xft does not list fontconfig in its pkg-config Requires, yet
+dnl src/core/font.cpp calls FcPatternBuild(), FcPatternDel() and friends
+dnl directly. The dependency was previously satisfied only by accident,
+dnl through libraries that happened to pull fontconfig in transitively.
+dnl Ask for it explicitly so the link does not depend on that accident.
+dnl *********************************************************************
+
+PKG_CHECK_MODULES([FONTCONFIG], [fontconfig], [
+                   GUI_CFLAGS="$GUI_CFLAGS $FONTCONFIG_CFLAGS"
+                   GUI_LIBS="$GUI_LIBS $FONTCONFIG_LIBS"
+                   ], [AC_MSG_ERROR([pcmanx depends on fontconfig!])])
 
 dnl *********************************************************************
 dnl ** XFT **************************************************************
