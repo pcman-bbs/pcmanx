@@ -48,12 +48,32 @@ gboolean detect_get_clipboard()
 	gboolean retval = FALSE;
 	GtkClipboard *clipboard;
 	Atom atom;
+	Display *xdisplay;
+
+	/*
+	 * Obtain the X11 display explicitly instead of relying on the
+	 * GDK_DISPLAY() macro, and bail out if it is not open yet.
+	 *
+	 * detect_get_clipboard() runs very early, before the main window is
+	 * created, and the default display is opened lazily: querying it at
+	 * this point can still yield NULL. GDK_DISPLAY() was an unchecked
+	 * macro that expanded to gdk_display_get_default() and then to the
+	 * display's XDisplay, so it happily produced NULL and handed it
+	 * straight to XGrabServer(), which dereferences it and crashes.
+	 *
+	 * gdk_x11_get_default_xdisplay() resolves the display even in this
+	 * early phase, which is also exactly the handle the raw X calls
+	 * below need.
+	 */
+	xdisplay = gdk_x11_get_default_xdisplay();
+	if (!xdisplay)
+		return FALSE;
 
 	atom = gdk_x11_get_xatom_by_name(CLIPBOARD_NAME);
 
-	XGrabServer(GDK_DISPLAY());
+	XGrabServer(xdisplay);
 
-	if (XGetSelectionOwner(GDK_DISPLAY(), atom) != None)
+	if (XGetSelectionOwner(xdisplay, atom) != None)
 		goto out;
 
 	clipboard = gtk_clipboard_get(gdk_atom_intern(CLIPBOARD_NAME, FALSE));
@@ -66,7 +86,7 @@ gboolean detect_get_clipboard()
 		retval = TRUE;
 
 out:
-	XUngrabServer (GDK_DISPLAY ());
+	XUngrabServer (xdisplay);
 	gdk_flush ();
 
 	return retval;
