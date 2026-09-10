@@ -185,6 +185,20 @@ GUI_CFLAGS="$GUI_CFLAGS $FT2_CFLAGS"
 GUI_LIBS="$GUI_LIBS $FT2_LIBS"
 
 dnl *********************************************************************
+dnl ** fontconfig ********************************************************
+dnl Xft does not list fontconfig in its pkg-config Requires, yet
+dnl src/core/font.cpp calls FcPatternBuild(), FcPatternDel() and friends
+dnl directly. The dependency was previously satisfied only by accident,
+dnl through libraries that happened to pull fontconfig in transitively.
+dnl Ask for it explicitly so the link does not depend on that accident.
+dnl *********************************************************************
+
+PKG_CHECK_MODULES([FONTCONFIG], [fontconfig], [
+                   GUI_CFLAGS="$GUI_CFLAGS $FONTCONFIG_CFLAGS"
+                   GUI_LIBS="$GUI_LIBS $FONTCONFIG_LIBS"
+                   ], [AC_MSG_ERROR([pcmanx depends on fontconfig!])])
+
+dnl *********************************************************************
 dnl ** XFT **************************************************************
 dnl *********************************************************************
 
