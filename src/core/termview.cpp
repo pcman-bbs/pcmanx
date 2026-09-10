@@ -1059,9 +1059,10 @@ void CTermView::OnDestroy()
 		m_pTermData->m_pView = NULL;
 
 	if( m_HandCursor )
+	{
 		gdk_cursor_unref(m_HandCursor);
-	if( m_HandCursor->ref_count <= 0 )
 		m_HandCursor = NULL;
+	}
 
 	CView::OnDestroy();	// Remember to destruct parent
 }
