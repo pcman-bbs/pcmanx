@@ -111,7 +111,8 @@ PTT has closed plain telnet. With libsoup 3 installed at build time
 wss://ws.ptt.cc/bbs
 ```
 
-Keep the encoding as Big5. For `ws.ptt.cc` and `ws.ptt2.cc`, PCManX sends
+A new profile (one with no `~/.pcmanx/favorites` yet) starts with this
+site in the favorites as 批踢踢實業坊. Keep the encoding as Big5. For `ws.ptt.cc` and `ws.ptt2.cc`, PCManX sends
 `Origin: https://term.ptt.cc`, which the server checks.
 
 The per-site proxy settings are not applied to `wss://` sites; libsoup
