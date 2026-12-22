@@ -30,6 +30,9 @@
 #include "pcmanx_utils.h"
 
 #include <gtk/gtk.h>
+#ifdef USE_WEBSOCKET
+#include <libsoup/soup.h>
+#endif
 
 #include "termdata.h"
 #include "site.h"
@@ -127,7 +130,14 @@ public:
 	void SendUnEscapedString(string str);
 	void SendString(string str);
  	
-	bool IsValid(){	return m_SockFD >= 0;	}
+	bool IsValid()
+	{
+#ifdef USE_WEBSOCKET
+		if( m_WebSocket )
+			return true;
+#endif
+		return m_SockFD >= 0;
+	}
 	bool IsClosed(){	return (m_State & TS_CLOSED);	}
 
 	bool IsBellReceived(){	return (m_BellTimeout != 0);	}
@@ -232,6 +242,19 @@ protected:
     static gboolean OnDNSLookupEnd(CTelnetCon* _this);
     static gboolean OnConnectCB(GIOChannel *channel, GIOCondition type, CTelnetCon* _this);
     static void ProcessDNSQueue(gpointer unused);
+#ifdef USE_WEBSOCKET
+    // Sites whose address starts with wss:// carry the telnet stream in
+    // WebSocket messages instead of a plain socket.
+    void ConnectWebSocket();
+    void CloseWebSocket();
+    static void OnWebSocketConnected(GObject* source, GAsyncResult* result, gpointer data);
+    static void OnWebSocketMessage(SoupWebsocketConnection* ws, gint type, GBytes* message, CTelnetCon* _this);
+    static void OnWebSocketClosed(SoupWebsocketConnection* ws, CTelnetCon* _this);
+    SoupWebsocketConnection* m_WebSocket;
+    GCancellable* m_WebSocketCancel;
+#endif
+    void ProcessReceived(gsize len);
+
 private:
     static GMutex* m_DNSMutex;
 private:

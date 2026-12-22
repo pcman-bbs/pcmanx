@@ -29,6 +29,7 @@
 #include "stringutil.h"
 #include "inputdialog.h"
 #include <cstdio>
+#include <cerrno>
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -336,6 +337,15 @@ void CAppConfig::LoadFavorites()
 //		ReleaseBlowfish();
 		fclose(fi);
 	}
+#ifdef USE_WEBSOCKET
+	else if( errno == ENOENT )	// First run: offer PTT out of the box.
+	{
+		CSite site = m_DefaultSite;
+		site.m_Name = "批踢踢實業坊";
+		site.m_URL = "wss://ws.ptt.cc/bbs";
+		Favorites.push_back(site);
+	}
+#endif
 }
 
 void CAppConfig::SaveFavorites()

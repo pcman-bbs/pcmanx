@@ -101,3 +101,19 @@ Emotions                Ctrl+Enter
 Full Screen Mode        Alt+Enter
 Show Main Window        Alt+M
 ```
+
+Connecting to PTT over WebSocket
+--------------------------------
+PTT has closed plain telnet. With libsoup 3 installed at build time
+(Debian/Ubuntu: `libsoup-3.0-dev`), use this as the site address:
+
+```
+wss://ws.ptt.cc/bbs
+```
+
+A new profile (one with no `~/.pcmanx/favorites` yet) starts with this
+site in the favorites as 批踢踢實業坊. Keep the encoding as Big5. For `ws.ptt.cc` and `ws.ptt2.cc`, PCManX sends
+`Origin: https://term.ptt.cc`, which the server checks.
+
+The per-site proxy settings are not applied to `wss://` sites; libsoup
+uses the system proxy. Use `--disable-websocket` to build without it.

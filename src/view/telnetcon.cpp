@@ -137,6 +137,10 @@ CTelnetCon::CTelnetCon(CTermView* pView, CSite& SiteInfo)
 	m_IOChannel = 0;
 	m_IOChannelID = 0;
 	m_Pid = 0;
+#ifdef USE_WEBSOCKET
+	m_WebSocket = NULL;
+	m_WebSocketCancel = NULL;
+#endif
 
 	m_BellTimeout = 0;
 	m_IsLastLineModified = false;
@@ -274,6 +278,19 @@ bool CTelnetCon::Connect()
 	else
 		m_AutoLoginStage = ALS_OFF;
 
+	if( m_Site.m_URL.compare(0, 6, "wss://") == 0 )
+	{
+#ifdef USE_WEBSOCKET
+		m_Duration = 0;
+		m_IdleTime = 0;
+		ConnectWebSocket();
+#else
+		// Built without libsoup.
+		OnConnect(-1);
+#endif
+		return true;
+	}
+
 #ifdef USE_EXTERNAL
 	// Run external program to handle connection.
 
@@ -373,6 +390,13 @@ bool CTelnetCon::OnRecv()
 		return false;
 	}
 
+	ProcessReceived(rlen);
+	return true;
+}
+
+// Handle rlen bytes which have been stored in m_pRecvBuf.
+void CTelnetCon::ProcessReceived(gsize rlen)
+{
     m_pRecvBuf[rlen] = '\0';
     m_pBuf = m_pRecvBuf;
     m_pLastByte = m_pRecvBuf + rlen;
@@ -385,7 +409,6 @@ bool CTelnetCon::OnRecv()
 	UpdateDisplay();
 
 //	((CTelnetView*)m_pView)->GetParentFrame()->OnTelnetConRecv((CTelnetView*)m_pView);
-	return true;
 }
 
 void CTelnetCon::OnConnect(int code)
@@ -395,6 +418,10 @@ void CTelnetCon::OnConnect(int code)
 		m_State = TS_CONNECTED;
 #if !defined(MOZ_PLUGIN)
 		((CTelnetView*)m_pView)->GetParentFrame()->OnTelnetConConnect((CTelnetView*)m_pView);
+#endif
+#ifdef USE_WEBSOCKET
+		if( m_WebSocket )	// Data arrives through signals, there is no fd.
+			return;
 #endif
 		m_IOChannel = g_io_channel_unix_new(m_SockFD);
 		m_IOChannelID = g_io_add_watch( m_IOChannel,
@@ -709,6 +736,17 @@ void CTelnetCon::PreConnect(string& address, string& port)
 
 int CTelnetCon::Send(void *buf, int len)
 {
+#ifdef USE_WEBSOCKET
+	if( m_WebSocket )
+	{
+		if( !(m_State & TS_CONNECTED) || len <= 0 ||
+		    soup_websocket_connection_get_state(m_WebSocket) != SOUP_WEBSOCKET_STATE_OPEN )
+			return 0;
+		soup_websocket_connection_send_binary(m_WebSocket, buf, len);
+		m_IdleTime = 0;
+		return len;
+	}
+#endif
 	if( m_IOChannel && m_State & TS_CONNECTED )
 	{
 		gsize wlen = 0;
@@ -760,6 +798,10 @@ void CTelnetCon::DoDNSLookup( CDNSRequest* data )
 void CTelnetCon::Close()
 {
 	m_State = TS_CLOSED;
+
+#ifdef USE_WEBSOCKET
+	CloseWebSocket();
+#endif
 
 	if( m_IOChannel )
 	{
@@ -1120,3 +1162,108 @@ bool CTelnetCon::IsUnicolor(char* pLine, int start, int end)
 	return true;
 }
 #endif
+
+#ifdef USE_WEBSOCKET
+
+void CTelnetCon::ConnectWebSocket()
+{
+	static SoupSession* session = NULL;
+	if( !session )
+		session = soup_session_new();
+
+	CloseWebSocket();
+	m_State = TS_CONNECTING;
+
+	SoupMessage* msg = soup_message_new(SOUP_METHOD_GET, m_Site.m_URL.c_str());
+	if( !msg )
+	{
+		OnConnect(-1);
+		return;
+	}
+
+	// PTT only accepts WebSocket clients which send the origin of its web client.
+	const char* host = g_uri_get_host(soup_message_get_uri(msg));
+	const char* origin = NULL;
+	if( host && (!g_ascii_strcasecmp(host, "ws.ptt.cc") || !g_ascii_strcasecmp(host, "ws.ptt2.cc")) )
+		origin = "https://term.ptt.cc";
+
+	m_WebSocketCancel = g_cancellable_new();
+	soup_session_websocket_connect_async(session, msg, origin, NULL,
+		G_PRIORITY_DEFAULT, m_WebSocketCancel, OnWebSocketConnected, this);
+	g_object_unref(msg);
+}
+
+void CTelnetCon::OnWebSocketConnected(GObject* source, GAsyncResult* result, gpointer data)
+{
+	GError* error = NULL;
+	SoupWebsocketConnection* ws =
+		soup_session_websocket_connect_finish(SOUP_SESSION(source), result, &error);
+
+	// Cancelled by CloseWebSocket(): data may point to a destroyed object.
+	if( !ws && g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED) )
+	{
+		g_error_free(error);
+		return;
+	}
+
+	CTelnetCon* _this = (CTelnetCon*)data;
+	g_clear_object(&_this->m_WebSocketCancel);
+
+	if( !ws )
+	{
+		g_warning("WebSocket connection failed: %s", error->message);
+		g_error_free(error);
+		_this->OnConnect(-1);
+		return;
+	}
+
+	_this->m_WebSocket = ws;
+	soup_websocket_connection_set_max_incoming_payload_size(ws, 1024 * 1024);
+	g_signal_connect(ws, "message", G_CALLBACK(OnWebSocketMessage), _this);
+	g_signal_connect(ws, "closed", G_CALLBACK(OnWebSocketClosed), _this);
+	_this->OnConnect(0);
+}
+
+void CTelnetCon::OnWebSocketMessage(SoupWebsocketConnection* ws UNUSED, gint type UNUSED,
+		GBytes* message, CTelnetCon* _this)
+{
+	static unsigned char recv_buf[RECV_BUF_SIZE];
+	gsize len = 0;
+	const unsigned char* data = (const unsigned char*)g_bytes_get_data(message, &len);
+
+	// A message may be larger than the buffer; the parser keeps its state
+	// between calls, so it can be fed piece by piece.
+	while( len > 0 && !(_this->m_State & TS_CLOSED) )
+	{
+		gsize n = MIN(len, (gsize)(RECV_BUF_SIZE - 1));
+		memcpy(recv_buf, data, n);
+		_this->m_pRecvBuf = recv_buf;
+		_this->ProcessReceived(n);
+		data += n;
+		len -= n;
+	}
+}
+
+void CTelnetCon::OnWebSocketClosed(SoupWebsocketConnection* ws UNUSED, CTelnetCon* _this)
+{
+	_this->OnClose();
+}
+
+void CTelnetCon::CloseWebSocket()
+{
+	if( m_WebSocketCancel )
+	{
+		g_cancellable_cancel(m_WebSocketCancel);
+		g_clear_object(&m_WebSocketCancel);
+	}
+
+	if( m_WebSocket )
+	{
+		g_signal_handlers_disconnect_by_data(m_WebSocket, this);
+		if( soup_websocket_connection_get_state(m_WebSocket) == SOUP_WEBSOCKET_STATE_OPEN )
+			soup_websocket_connection_close(m_WebSocket, SOUP_WEBSOCKET_CLOSE_NORMAL, NULL);
+		g_clear_object(&m_WebSocket);
+	}
+}
+
+#endif /* USE_WEBSOCKET */
