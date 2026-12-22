@@ -144,6 +144,11 @@ AC_ARG_ENABLE([iplookup],
 		[enable IP location lookup. For Simplified Chinese users. Need qqwry.dat. (default: no)]),
 	iplookup=$enableval, iplookup="no")
 
+AC_ARG_ENABLE([websocket],
+	AS_HELP_STRING([--disable-websocket],
+		[disable wss:// support through libsoup 3 (default: auto)]),
+	websocket=$enableval, websocket="auto")
+
 AC_ARG_ENABLE([proxy],
 	AS_HELP_STRING([--enable-proxy],
 		[enable proxy support (default: no)]),
@@ -183,6 +188,24 @@ dnl *********************************************************************
 PKG_CHECK_MODULES([FT2], [freetype2])
 GUI_CFLAGS="$GUI_CFLAGS $FT2_CFLAGS"
 GUI_LIBS="$GUI_LIBS $FT2_LIBS"
+
+dnl *********************************************************************
+dnl ** WebSocket (libsoup) **********************************************
+dnl *********************************************************************
+
+if test "$websocket" != no; then
+	PKG_CHECK_MODULES([LIBSOUP], [libsoup-3.0], [
+		websocket="yes"
+		AC_DEFINE([USE_WEBSOCKET], [1], [Define to support wss:// sites])
+		GUI_CFLAGS="$GUI_CFLAGS $LIBSOUP_CFLAGS"
+		GUI_LIBS="$GUI_LIBS $LIBSOUP_LIBS"
+	], [
+		if test "$websocket" = yes; then
+			AC_MSG_ERROR([--enable-websocket requires libsoup-3.0])
+		fi
+		websocket="no"
+	])
+fi
 
 dnl *********************************************************************
 dnl ** XFT **************************************************************
@@ -626,6 +649,7 @@ dnl fi
 echo External SSH/Telnet support...... : $external
 echo iplookup support................. : $iplookup
 echo proxy support.................... : $proxy
+echo WebSocket support................ : $websocket
 echo
 echo The binary will be installed in $prefix/bin
 echo
